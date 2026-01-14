@@ -1,0 +1,2 @@
+# BruteForce-UIO-Sequence-Generator-for-Finite-State-Machines
+This is a quick brute force UIO sequence generator made by me as an introduction to FSMs and UIO generation. I'm aiming to learn how FSMs work, all the maths behind it and how I can generate UIO Sequences for them. I will use the knowledge I gain from this project to develop a more efficient algorithm to achieve the same results faster.
