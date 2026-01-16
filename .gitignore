@@ -1,0 +1,25 @@
+# Windows junk
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+
+# Build artifacts
+bin/
+obj/
+build/
+dist/
+
+# IDE / editor files
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Data / outputs
+UrazFSMproject/
+full_examples/
+TYP Proposal Example.pdf
+BruteForce.obj
+SCC_proposal.pptx
