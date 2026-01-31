@@ -18,8 +18,7 @@ dist/
 *.suo
 
 # Data / outputs
-UrazFSMproject/
+research_papers/
 full_examples/
-TYP Proposal Example.pdf
 BruteForce.obj
 SCC_proposal.pptx

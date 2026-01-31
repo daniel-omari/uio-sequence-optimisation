@@ -154,16 +154,16 @@ std::pair<std::string, std::string> findShortestUIO(FSM& machine, int targetStat
 }
 
 int main() {
-    std::string filename = "fsms.txt"; 
+    std::string filename = "benchmark_files/easy_fsms.txt"; // file containing the FSMs
     std::ifstream infile(filename);
-    std::ofstream outfile("uio_results.txt");
+    std::ofstream outfile("results/string_bruteForce_results.txt");
 
     if (!infile.is_open()) {
         std::cerr << "Error: Could not open " << filename << std::endl;
         return 1;
     }
 
-    std::cout << "Processing... (Press Ctrl+C to stop if it takes too long)" << std::endl;
+    std::cout << "Processing Brute Force Algorithm... (Press Ctrl+C to stop if it takes too long)" << std::endl;
 
     int id, numStates, numTransitions, numInputs, numOutputs, unused;
     

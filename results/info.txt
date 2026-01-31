@@ -1,0 +1,63 @@
+Compile:
+g++ successortree.cpp -O3 -DNDEBUG -march=native -o SuccessorTree
+
+Compile generator:
+python fsm_generator.py
+
+Run:
+Measure-Command { .\SuccessorTree.exe }
+
+========= Benchmark results =========
+
+Original FSM dataset: ===============
+
+String Brute Force = 53.2682079
+Vector Brute Force = 82.7933872
+Successor Tree = 7.2112065
+====================================
+
+Easy FSM dataset: ==================
+
+String = 0.0078932
+Vector = 0.0082556
+ST = 0.0065967
+
+
+====================================
+
+Hard FSM dataset: ==================
+
+String = 2.5674896
+Vector = 223.1853481
+ST = 0.893284
+
+
+====================================
+
+No UIO Convergent FSMs: ============
+
+String = 1.0693836
+Vector = 305.4590517
+ST = 0.0077845
+====================================
+
+Infinite UIO Mimic FSMs: ===========
+
+String = 1.0609449
+Vector = 304.7921142
+ST = 0.393826
+
+====================================
+
+
+Implementation / Benchmarking Methodology:
+
+During the initial implementation of the brute-force UIO generation algorithm, input/output sequences were represented using std::string objects for ease of development. This choice was initially regarded as suboptimal, as strings are generally assumed to incur higher computational overhead than primitive integer representations.
+
+Surprisingly, after replacing the string-based representation with a vector-based representation using integers, the execution time of the brute-force algorithm increased significantly (by approximately 30 seconds on the full dataset). This contradicted the expected performance characteristics of the two approaches.
+
+Further investigation revealed that this behaviour can be attributed to the Small String Optimisation (SSO) employed by modern C++ standard library implementations. Under SSO, short strings are stored directly within the std::string object itself, avoiding heap allocation and enabling efficient access through CPU cache and stack memory.
+
+In contrast, std::vector<int> stores its elements on the heap regardless of size, introducing additional memory indirection and cache misses during intensive sequence generation and comparison. As a result, the string-based implementation benefited from superior memory locality, outweighing the theoretical cost of string manipulation.
+
+This observation highlights how implementation-level details and hardware-level considerations can significantly impact real-world performance, sometimes outweighing expectations derived from abstract data structure efficiency.
