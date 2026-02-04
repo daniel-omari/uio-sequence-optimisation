@@ -18,6 +18,7 @@ dist/
 *.suo
 
 # Data / outputs
+Test/
 research_papers/
 full_examples/
 BruteForce.obj

@@ -5,12 +5,25 @@
 #include <queue>
 #include <map>
 
-// --- SHARED STRUCTURES (SAME AS SUCCESSOR TREE) ---
+static constexpr int MAX_DEPTH = 10;
+
+// --- STRUCTURES ---
+
+struct SearchStats {
+    
+    // Number of candidate input sequences evaluated
+    unsigned long long sequencesTested = 0;
+    
+    // Maximum input sequence length tested
+    int maxInputSequenceLength = 0;
+
+    std::string resultStatus = "None Found";
+};
 
 struct Transition {
     int next_state;
-    int output; // Changed from string to int for speed/fairness
-    bool defined;
+    int output;
+    bool defined = false;
 };
 
 class FSM {
@@ -25,14 +38,12 @@ public:
     // Flattened 1D array for cache locality
     std::vector<Transition> transitions;
 
-    FSM(int fsm_id, int states, int inputs)
-        : id(fsm_id), num_states(states), num_inputs(inputs) {
+    FSM(int fsm_id, int states, int inputs) : id(fsm_id), num_states(states), num_inputs(inputs) {
         transitions.resize(states * inputs);
     }
 
     void addTransition(int src, int next, int input_idx, int output_val) {
-        int idx = (src * num_inputs) + input_idx;
-        transitions[idx] = { next, output_val, true };
+        transitions[(src * num_inputs) + input_idx] = { next, output_val, true };
     }
 
     // Fast inline access
@@ -89,35 +100,37 @@ std::string formatOutput(const std::vector<int>& outs) {
 
 void findShortestUIO(const FSM& machine, int targetState, std::ofstream& outfile) {
     std::queue<std::vector<int>> q;
+    SearchStats stats;
 
-    for (int i = 0; i < machine.num_inputs; i++) {
-        q.push({ i });
-    }
+    q.push({});
 
-    int max_depth = 10; // Keep consistent with Successor Tree
-
+    // Depth bound to prevent combinatorial explosion in brute-force search
     while (!q.empty()) {
         std::vector<int> currentSeq = q.front();
         q.pop();
 
-        if (currentSeq.size() > max_depth) {
-            outfile << "State " << (targetState + 1) << ": Max Depth Exceeded\n";
-            return;
-        }
+        stats.sequencesTested++;
 
-        if (checkUIO(machine, targetState, currentSeq)) {
-            // Success! Print result
-            outfile << "State " << (targetState + 1) << ": ";
-            for (int idx : currentSeq) outfile << machine.input_reverse_map[idx] << " ";
+        // Track maximum input sequence length explored
+        stats.maxInputSequenceLength = std::max(stats.maxInputSequenceLength, (int)currentSeq.size());
 
-            // Re-run one last time to get output string
-            std::vector<int> out = getOutputSequence(machine, targetState, currentSeq);
-            outfile << " -> Output: [" << formatOutput(out) << "]\n";
-            return;
+        if (!currentSeq.empty()) {
+            if (checkUIO(machine, targetState, currentSeq)) {
+                // Print result
+                outfile << "State " << (targetState + 1) << ": ";
+                for (int idx : currentSeq) outfile << machine.input_reverse_map[idx] << " ";
+
+                // Re-run one last time to get output string
+                std::vector<int> out = getOutputSequence(machine, targetState, currentSeq);
+                outfile << " -> Output: [";
+                for (int o : out) outfile << o << " ";
+                outfile << "] | Stats: [" << stats.sequencesTested << " sequences, MaxLength: " << stats.maxInputSequenceLength << ", Result: Found]\n";
+                return;
+            }
         }
 
         // Generate next depth
-        if (currentSeq.size() < max_depth) {
+        if (currentSeq.size() < MAX_DEPTH) {
             for (int i = 0; i < machine.num_inputs; i++) {
                 std::vector<int> nextSeq = currentSeq;
                 nextSeq.push_back(i);
@@ -125,14 +138,14 @@ void findShortestUIO(const FSM& machine, int targetState, std::ofstream& outfile
             }
         }
     }
-    outfile << "State " << (targetState + 1) << ": None Found\n";
+    outfile << "State " << (targetState + 1) << ": None Found | Stats: [" << stats.sequencesTested << " sequences, MaxLength: " << stats.maxInputSequenceLength << ", Result: " << stats.resultStatus << "]\n";
 }
 
 int main() {
     std::ios_base::sync_with_stdio(false);
     std::cin.tie(NULL);
 
-    std::ifstream infile("benchmark_files/easy_fsms.txt");
+    std::ifstream infile("benchmark_files/fsms.txt");
     std::ofstream outfile("results/vector_bruteForce_results.txt");
 
     if (!infile.is_open()) return 1;

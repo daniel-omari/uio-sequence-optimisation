@@ -1,5 +1,6 @@
 Compile:
-g++ successortree.cpp -O3 -DNDEBUG -march=native -o SuccessorTree
+g++ successorTree_benchmark.cpp -O3 -DNDEBUG -march=native -o SuccessorTree
+g++ vector_bruteforce.cpp -O3 -DNDEBUG -march=native -o Vector_Brute_Force
 
 Compile generator:
 python fsm_generator.py
@@ -12,8 +13,8 @@ Measure-Command { .\SuccessorTree.exe }
 Original FSM dataset: ===============
 
 String Brute Force = 53.2682079
-Vector Brute Force = 82.7933872
-Successor Tree = 7.2112065
+Vector Brute Force = 83.6420825
+Successor Tree = 7.2112065 -> 13.200279
 ====================================
 
 Easy FSM dataset: ==================
