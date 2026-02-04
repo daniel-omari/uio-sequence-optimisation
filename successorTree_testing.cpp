@@ -6,6 +6,8 @@
 #include <map>
 #include <string>
 
+// --- CONFIGURATION ---
+static constexpr size_t POOL_SIZE = 500000;
 static constexpr int MAX_DEPTH = 10;
 
 // --- STRUCTURES ---
@@ -73,12 +75,14 @@ std::string getOutputString(const FSM& fsm, int startState, const std::vector<in
 
 // --- CORE ALGORITHM (BENCHMARK VERSION) ---
 
-void solveUIO(const FSM& fsm, int startTarget, std::ofstream& outfile) {
-    std::vector<Node> nodePool;
-    nodePool.reserve(200000);   // Critical for performance
+void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std::queue<int>& q, std::ofstream& outfile) {
+    
+    // 1. Reset Containers
+    nodePool.clear();
+    std::queue<int> empty;
+    std::swap(q, empty);
 
-    std::queue<int> q;
-
+    // 2. Setup Root
     Node root;
     root.parentIdx = -1;
     root.inputChar = -1;
@@ -98,13 +102,15 @@ void solveUIO(const FSM& fsm, int startTarget, std::ofstream& outfile) {
         int currIdx = q.front();
         q.pop();
 
-        const Node& currNode = nodePool[currIdx];
+        // Copy scalar values
+        int currentTarget = nodePool[currIdx].currTarget;
+        int currentDepth = nodePool[currIdx].depth;
 
-        // Depth cutoff (FAIR + FAST)
-        if (currNode.depth >= MAX_DEPTH)
+        // Stop where brute force stops (for fairness of testing/comparison)
+        if (currentDepth >= MAX_DEPTH)
             continue;
 
-        int currentTarget = nodePool[currIdx].currTarget;
+        // 3. Access rivals
         const std::vector<int>& currentRivals = nodePool[currIdx].currentRivals;
 
         for (int input = 0; input < fsm.num_inputs; ++input) {
@@ -114,6 +120,7 @@ void solveUIO(const FSM& fsm, int startTarget, std::ofstream& outfile) {
             int nextTarget = tTrans.next_state;
             int targetOut = tTrans.output;
 
+            // Pruning logic
             std::vector<int> nextRivals;
             nextRivals.reserve(currentRivals.size());
 
@@ -121,9 +128,11 @@ void solveUIO(const FSM& fsm, int startTarget, std::ofstream& outfile) {
 
             for (int rival : currentRivals) {
                 const Transition& rTrans = fsm.get(rival, input);
-                if (!rTrans.defined) continue;
+                
+                if (!rTrans.defined) continue; // rival crashed = distinguished
 
                 if (rTrans.output == targetOut) {
+                    // Convergence check
                     if (rTrans.next_state == nextTarget) {
                         nonDistinguishable = true;
                         break;
@@ -135,38 +144,40 @@ void solveUIO(const FSM& fsm, int startTarget, std::ofstream& outfile) {
             if (nonDistinguishable)
                 continue;
 
-            // Found UIO
+            // Check success
             if (nextRivals.empty()) {
                 Node finalNode;
                 finalNode.parentIdx = currIdx;
                 finalNode.inputChar = input;
-                finalNode.depth = currNode.depth + 1;
+                finalNode.depth = currentDepth + 1;
                 nodePool.push_back(finalNode);
 
                 std::vector<int> seq = rebuildPath(nodePool, (int)nodePool.size() - 1);
 
                 outfile << "State " << (startTarget + 1) << ": ";
-                for (int in : seq)
-                    outfile << fsm.input_reverse_map[in] << " ";
-
-                outfile << " -> Output: ["
-                    << getOutputString(fsm, startTarget, seq)
-                    << "]\n";
+                for (int in : seq) outfile << fsm.input_reverse_map[in] << " ";
+                outfile << " -> Output: [" << getOutputString(fsm, startTarget, seq) << "]\n";
                 return;
             }
 
+            // Memory check
+            if (nodePool.size() >= POOL_SIZE) {
+                outfile << "State " << (startTarget + 1) << ": Mem Limit\n";
+                return;
+            }
+
+            // Queue next
             Node child;
             child.parentIdx = currIdx;
             child.inputChar = input;
             child.currTarget = nextTarget;
-            child.depth = currNode.depth + 1;
+            child.depth = currentDepth + 1;
             child.currentRivals = std::move(nextRivals);
 
             nodePool.push_back(std::move(child));
             q.push((int)nodePool.size() - 1);
         }
     }
-
     outfile << "State " << (startTarget + 1) << ": None Found\n";
 }
 
@@ -182,6 +193,12 @@ int main() {
     if (!infile.is_open())
         return 1;
 
+    // Allocate 20MB once (requesting memory from the OS inside the loop has speed impact)
+    std::vector<Node> sharedPool;
+    sharedPool.reserve(POOL_SIZE);
+    std::queue<int> sharedQueue;
+    
+    
     int id, numStates, numTransitions, numInputs, numOutputs, unused;
 
     while (infile >> id >> numStates >> numTransitions >> numInputs >> numOutputs >> unused) {
@@ -199,16 +216,24 @@ int main() {
                 fsm.input_reverse_map.push_back(in_sym);
             }
 
+            int in_idx = local_input_map[in_sym];
+
             int out_val;
-            try { out_val = std::stoi(out_sym); }
-            catch (...) { out_val = (int)out_sym[0]; }
+            if (isdigit(out_sym[0]) || (out_sym.size() > 1 && out_sym[0] == '-')) {
+                out_val = std::stoi(out_sym);
+            }
+            else {
+                out_val = (int)out_sym[0];
+            }
 
-            fsm.addTransition(src - 1, next - 1, local_input_map[in_sym], out_val);
+            fsm.addTransition(src - 1, next - 1, in_idx, out_val);
         }
 
+        outfile << "--- FSM ID: " << id << " (" << numStates << " states) ---\n"; // separates the FSMs (easier to read
         for (int s = 0; s < numStates; ++s) {
-            solveUIO(fsm, s, outfile);
+            solveUIO(fsm, s, sharedPool, sharedQueue, outfile);
         }
+        outfile << "\n";
     }
 
     return 0;

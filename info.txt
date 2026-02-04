@@ -14,7 +14,8 @@ Original FSM dataset: ===============
 
 String Brute Force = 53.2682079
 Vector Brute Force = 83.6420825
-Successor Tree = 7.2112065 -> 13.200279
+Successor Tree V1 = 7.2112065
+Successor Tree V2 = 4.5918508
 ====================================
 
 Easy FSM dataset: ==================
