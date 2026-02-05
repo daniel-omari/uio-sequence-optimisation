@@ -1,6 +1,6 @@
 Compile:
 g++ successorTree_benchmark.cpp -O3 -DNDEBUG -march=native -o SuccessorTree
-g++ vector_bruteforce.cpp -O3 -DNDEBUG -march=native -o Vector_Brute_Force
+g++ bruteForce.cpp -O3 -DNDEBUG -march=native -o BruteForce
 
 Compile generator:
 python fsm_generator.py
