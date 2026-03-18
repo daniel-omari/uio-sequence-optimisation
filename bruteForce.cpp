@@ -5,6 +5,7 @@
 #include <queue>
 #include <algorithm>
 #include <map>
+#include <chrono>
 
 static constexpr int MAX_DEPTH = 10;
 static constexpr size_t POOL_SIZE = 500000;
@@ -12,10 +13,16 @@ static constexpr size_t POOL_SIZE = 500000;
 // --- STRUCTURES ---
 
 struct SearchStats {
-    
-    // Number of candidate input sequences evaluated
+
+    // Number of candidate input sequences evaluated (one per child node created)
     unsigned long long sequencesTested = 0;
-    
+
+    // Number of BFS nodes popped from the queue (equivalent to successor tree's nodesExpanded)
+    unsigned long long nodesExpanded = 0;
+
+    // Total individual rival state comparisons performed across all checkUIO calls
+    unsigned long long rivalComparisons = 0;
+
     // Maximum input sequence length tested
     int maxInputSequenceLength = 0;
 };
@@ -35,6 +42,11 @@ public:
     // Maps to print results later
     std::vector<std::string> input_reverse_map;
 
+    // Output mapping: symbol string -> unique integer index (avoids collisions
+    // between e.g. numeric "97" and character "a" which both map to ASCII 97)
+    std::map<std::string, int> output_map;
+    int next_output_idx = 0;
+
     // Flattened 1D array for cache locality
     std::vector<Transition> transitions;
 
@@ -42,12 +54,22 @@ public:
         transitions.resize(size_t(states) * size_t(inputs));
     }
 
-    inline void addTransition(int src, int next, int input_idx, int output_val) {
+    void addTransition(int src, int next, int input_idx, int output_val) {
         transitions[size_t(src) * num_inputs + input_idx] = { next, output_val, true };
     }
 
-    // Fast inline access
-    inline const Transition& get(int state, int input) const {
+    // Maps an output symbol string to a unique integer index.
+    // This avoids collisions between numeric outputs (e.g. "97") and
+    // character outputs (e.g. "a" -> ASCII 97) that the old raw parsing caused.
+    int mapOutput(const std::string& out_sym) {
+        auto it = output_map.find(out_sym);
+        if (it != output_map.end()) return it->second;
+        int idx = next_output_idx++;
+        output_map[out_sym] = idx;
+        return idx;
+    }
+
+    const Transition& get(int state, int input) const {
         return transitions[size_t(state) * num_inputs + input];
     }
 };
@@ -86,8 +108,11 @@ std::string getSequenceString(const FSM& fsm, const std::vector<int>& seq) {
 
 // --- CORE LOGIC ---
 
-// Logic: Check if the sequence distinguishes target from ALL other states
-bool checkUIO(const FSM& machine, int targetState, const std::vector<int>& inputSeq) {
+// Check if the sequence distinguishes target from ALL other states.
+// Undefined transitions on a rival state count as "distinguished" — the rival
+// cannot follow the sequence, so it is trivially distinguishable from the target.
+// (This matches the standard UIO definition used in the successor tree algorithm.)
+bool checkUIO(const FSM& machine, int targetState, const std::vector<int>& inputSeq, SearchStats& stats) {
 
     // 1. Calculate target signature
     std::vector<int> targetOutput;
@@ -104,6 +129,9 @@ bool checkUIO(const FSM& machine, int targetState, const std::vector<int>& input
     // 2. Compare against every other state
     for (int otherState = 0; otherState < machine.num_states; otherState++) {
         if (otherState == targetState) continue;
+
+        // METRIC: Count each rival comparison
+        stats.rivalComparisons++;
 
         int otherCurr = otherState;
         bool distinguished = false;
@@ -136,13 +164,16 @@ bool checkUIO(const FSM& machine, int targetState, const std::vector<int>& input
 }
 
 void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std::queue<int>& q, std::ofstream& csvFile) {
-    
+
     // Reset Memory
     nodePool.clear();
     std::queue<int> empty;
     std::swap(q, empty);
 
     SearchStats stats;
+
+    // Start timing
+    auto startTime = std::chrono::high_resolution_clock::now();
 
     // Root Node (Empty Sequence)
     Node root;
@@ -159,10 +190,17 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
         int currIdx = q.front();
         q.pop();
 
+        // METRIC: Nodes expanded (popped from queue) — equivalent to successor tree metric
+        stats.nodesExpanded++;
+
         int currentDepth = nodePool[currIdx].depth;
 
         // Depth limit
         if (currentDepth >= MAX_DEPTH) continue;
+
+        // Track max depth reached
+        if (currentDepth > stats.maxInputSequenceLength)
+            stats.maxInputSequenceLength = currentDepth;
 
         // Try all inputs
         for (int input = 0; input < fsm.num_inputs; ++input) {
@@ -173,40 +211,49 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
             child.inputChar = input;
             child.depth = currentDepth + 1;
 
-            // METRICS
+            // METRIC: Sequences tested (one per child/candidate)
             stats.sequencesTested++;
             if (child.depth > stats.maxInputSequenceLength)
                 stats.maxInputSequenceLength = child.depth;
 
             // RECONSTRUCT SEQUENCE (Needed for Brute Force check)
-            // Note: We reconstruct it temporarily just to check it.
-            // This is efficient because 'rebuildPath' only walks parent pointers.
-            // We append to nodePool temporarily to allow rebuildPath to work, or logic it out.
-
             // Trick: We push child to pool so we can link it, then check.
             nodePool.push_back(child);
             int childIdx = (int)nodePool.size() - 1;
 
             std::vector<int> seq = rebuildPath(nodePool, childIdx);
 
-            // Check UIO
-            if (checkUIO(fsm, startTarget, seq)) {
+            // Check UIO (also accumulates rivalComparisons inside)
+            if (checkUIO(fsm, startTarget, seq, stats)) {
                 // FOUND!
+                auto endTime = std::chrono::high_resolution_clock::now();
+                double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+
                 csvFile << fsm.id << ","
                     << (startTarget + 1) << ","
                     << "Found,"
                     << seq.size() << ","
+                    << stats.nodesExpanded << ","
                     << stats.sequencesTested << ","
+                    << stats.rivalComparisons << ","
                     << "-" << "," // No Pruning in Brute Force
+                    << elapsedMs << ","
                     << getSequenceString(fsm, seq) << "\n";
                 return;
             }
 
             // Memory Limit Check
             if (nodePool.size() >= POOL_SIZE) {
+                auto endTime = std::chrono::high_resolution_clock::now();
+                double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+
                 csvFile << fsm.id << "," << (startTarget + 1) << ",MemLimit,"
                     << stats.maxInputSequenceLength << ","
-                    << stats.sequencesTested << ",-,-\n";
+                    << stats.nodesExpanded << ","
+                    << stats.sequencesTested << ","
+                    << stats.rivalComparisons << ","
+                    << "-,"
+                    << elapsedMs << ",-\n";
                 return;
             }
 
@@ -214,10 +261,18 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
             q.push(childIdx);
         }
     }
+
     // Not found
+    auto endTime = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+
     csvFile << fsm.id << "," << (startTarget + 1) << ",NotFound,"
         << stats.maxInputSequenceLength << ","
-        << stats.sequencesTested << ",-,-\n";
+        << stats.nodesExpanded << ","
+        << stats.sequencesTested << ","
+        << stats.rivalComparisons << ","
+        << "-,"
+        << elapsedMs << ",-\n";
 }
 
 // --- MAIN ---
@@ -231,8 +286,8 @@ int main() {
 
     if (!infile.is_open()) return 1;
 
-    // CSV Header
-    outfile << "FSM_ID,State,Outcome,SeqLength,SequencesTested,PrunedBranches,UIO_Sequence\n";
+    // CSV Header — aligned with successor tree columns for direct comparison
+    outfile << "FSM_ID,State,Outcome,SeqLength,NodesExpanded,SequencesTested,RivalComparisons,PrunedBranches,TimeMs,UIO_Sequence\n";
 
     // Global Memory Pool
     std::vector<Node> sharedPool;
@@ -258,14 +313,8 @@ int main() {
 
             int in_idx = local_input_map[in_sym];
 
-            // Fast Parsing
-            int out_val;
-            if (isdigit(out_sym[0]) || (out_sym.size() > 1 && out_sym[0] == '-')) {
-                out_val = std::stoi(out_sym);
-            }
-            else {
-                out_val = (int)out_sym[0];
-            }
+            // Safe output mapping — uses index-based map to avoid collisions
+            int out_val = fsm.mapOutput(out_sym);
 
             fsm.addTransition(src - 1, next - 1, in_idx, out_val);
         }

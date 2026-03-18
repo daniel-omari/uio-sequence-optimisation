@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <chrono>
 
 // --- CONFIGURATION ---
 static constexpr size_t POOL_SIZE = 500000;
@@ -12,16 +13,25 @@ static constexpr int MAX_DEPTH = 10;
 
 // --- STRUCTURES ---
 
-struct SearchStats { 
+struct SearchStats {
 
-    // Number of successor-tree nodes expanded (symbolic execution prefixes)
-    unsigned long long treeNodesExpanded = 0; 
-    
+    // Number of successor-tree nodes expanded (popped from queue)
+    // — equivalent metric to brute force's nodesExpanded
+    unsigned long long nodesExpanded = 0;
+
+    // Number of candidate child branches evaluated (one per input per node expansion)
+    // — equivalent metric to brute force's sequencesTested
+    unsigned long long sequencesTested = 0;
+
+    // Total individual rival state comparisons across all expansions
+    // — the most granular and directly comparable work metric
+    unsigned long long rivalComparisons = 0;
+
     // Number of branches pruned due to non-distinguishable convergence
     unsigned long long prunedBranches = 0;
-    
+
     // Max input sequence length reached during search
-    int maxInputSequenceLength = 0; 
+    int maxInputSequenceLength = 0;
 };
 
 struct Transition {
@@ -36,6 +46,12 @@ public:
     int num_states;
     int num_inputs;
     std::vector<std::string> input_reverse_map;
+
+    // Output mapping: symbol string -> unique integer index (avoids collisions
+    // between e.g. numeric "97" and character "a" which both map to ASCII 97)
+    std::map<std::string, int> output_map;
+    int next_output_idx = 0;
+
     std::vector<Transition> transitions;
 
     FSM(int fsm_id, int states, int inputs)
@@ -43,11 +59,20 @@ public:
         transitions.resize(size_t(states) * size_t(inputs));
     }
 
-    inline void addTransition(int src, int next, int input_idx, int output_val) {
+    void addTransition(int src, int next, int input_idx, int output_val) {
         transitions[size_t(src) * num_inputs + input_idx] = { next, output_val, true };
     }
 
-    inline const Transition& get(int state, int input) const {
+    // Maps an output symbol string to a unique integer index.
+    int mapOutput(const std::string& out_sym) {
+        auto it = output_map.find(out_sym);
+        if (it != output_map.end()) return it->second;
+        int idx = next_output_idx++;
+        output_map[out_sym] = idx;
+        return idx;
+    }
+
+    const Transition& get(int state, int input) const {
         return transitions[size_t(state) * num_inputs + input];
     }
 };
@@ -85,15 +110,25 @@ std::string getSequenceString(const FSM& fsm, const std::vector<int>& seq) {
 }
 
 // --- CORE ALGORITHM (ANALYTICS) ---
+//
+// UIO Semantics for undefined transitions:
+// If the TARGET state has an undefined transition for a given input, that input
+// branch is skipped (the target must be able to follow the entire sequence).
+// If a RIVAL state has an undefined transition, it is considered "distinguished" —
+// the rival cannot follow the sequence, making it trivially distinguishable.
+// This matches the standard UIO definition used in the brute force algorithm.
 
 void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std::queue<int>& q, std::ofstream& csvFile) {
-    
+
     // 1. Reset Memory (Fast)
     nodePool.clear();
     std::queue<int> empty;
     std::swap(q, empty);
 
     SearchStats stats; // track metrics
+
+    // Start timing
+    auto startTime = std::chrono::high_resolution_clock::now();
 
     // 2. Setup Root
     Node root;
@@ -107,15 +142,15 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
         if (i != startTarget) root.currentRivals.push_back(i);
     }
 
-    nodePool.push_back(root);
+    nodePool.push_back(std::move(root));
     q.push(0);
 
     while (!q.empty()) {
         int currIdx = q.front();
         q.pop();
 
-        // METRIC: Nodes expanded
-        stats.treeNodesExpanded++;
+        // METRIC: Nodes expanded (popped from queue)
+        stats.nodesExpanded++;
 
         int currentTarget = nodePool[currIdx].currTarget;
         int currentDepth = nodePool[currIdx].depth;
@@ -126,6 +161,12 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
 
         if (currentDepth >= MAX_DEPTH) continue;
 
+        // SAFETY NOTE: This reference into nodePool is safe despite push_back calls
+        // below, because nodePool was pre-reserved to POOL_SIZE in main() and the
+        // memory-limit guard (nodePool.size() >= POOL_SIZE) ensures capacity is never
+        // exceeded. No reallocation can occur, so this reference stays valid for the
+        // full lifetime of the inner for-loop. Do NOT remove the reserve() or the
+        // memory guard without replacing this with a copy.
         const std::vector<int>& currentRivals = nodePool[currIdx].currentRivals;
 
         for (int input = 0; input < fsm.num_inputs; ++input) {
@@ -135,17 +176,27 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
             int nextTarget = tTrans.next_state;
             int targetOut = tTrans.output;
 
+            // METRIC: Sequences tested (one per child/candidate branch)
+            stats.sequencesTested++;
+
             // Pruning
             std::vector<int> nextRivals;
             nextRivals.reserve(currentRivals.size());
             bool nonDistinguishable = false;
 
             for (int rival : currentRivals) {
+                // METRIC: Count each rival comparison
+                stats.rivalComparisons++;
+
                 const Transition& rTrans = fsm.get(rival, input);
                 if (!rTrans.defined) continue; // rival crash = distinguished
 
                 if (rTrans.output == targetOut) {
-                    // Convergence = impossible to distinguish later
+                    // Convergence = impossible to distinguish later.
+                    // If a rival lands on the same next-state as the target with
+                    // the same output, all future outputs will be identical, so no
+                    // extension of this prefix can ever distinguish them. Since a
+                    // UIO must distinguish ALL rivals, this branch is pruned.
                     if (rTrans.next_state == nextTarget) {
                         nonDistinguishable = true;
                         break;
@@ -173,23 +224,35 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
 
                 std::vector<int> seq = rebuildPath(nodePool, (int)nodePool.size() - 1);
 
-                // CSV OUTPUT: FSM_ID, State, Outcome, Length, Nodes, Pruned, Sequence
+                auto endTime = std::chrono::high_resolution_clock::now();
+                double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+
+                // CSV: FSM_ID, State, Outcome, Length, NodesExpanded, SequencesTested, RivalComparisons, Pruned, TimeMs, Sequence
                 csvFile << fsm.id << ","
                         << (startTarget + 1) << ","
                         << "Found,"
                         << finalNode.depth << ","
-                        << stats.treeNodesExpanded << ","
+                        << stats.nodesExpanded << ","
+                        << stats.sequencesTested << ","
+                        << stats.rivalComparisons << ","
                         << stats.prunedBranches << ","
+                        << elapsedMs << ","
                         << getSequenceString(fsm, seq) << "\n";
                 return;
             }
 
             // Mem Check
             if (nodePool.size() >= POOL_SIZE) {
+                auto endTime = std::chrono::high_resolution_clock::now();
+                double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+
                 csvFile << fsm.id << "," << (startTarget + 1) << ",MemLimit,"
                     << stats.maxInputSequenceLength << ","
-                    << stats.treeNodesExpanded << ","
-                    << stats.prunedBranches << ",-\n";
+                    << stats.nodesExpanded << ","
+                    << stats.sequencesTested << ","
+                    << stats.rivalComparisons << ","
+                    << stats.prunedBranches << ","
+                    << elapsedMs << ",-\n";
                 return;
             }
 
@@ -207,10 +270,16 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
     }
 
     // Impossible case
+    auto endTime = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
+
     csvFile << fsm.id << "," << (startTarget + 1) << ",NotFound,"
         << stats.maxInputSequenceLength << ","
-        << stats.treeNodesExpanded << ","
-        << stats.prunedBranches << ",-\n";
+        << stats.nodesExpanded << ","
+        << stats.sequencesTested << ","
+        << stats.rivalComparisons << ","
+        << stats.prunedBranches << ","
+        << elapsedMs << ",-\n";
 }
 
 // --- MAIN ---
@@ -227,10 +296,14 @@ int main() {
         return 1;
     }
 
-    // CSV HEADER
-    outfile << "FSM_ID,State,Outcome,SeqLength,NodesExpanded,PrunedBranches,UIO_Sequence\n";
+    // CSV HEADER — aligned with brute force columns for direct comparison
+    outfile << "FSM_ID,State,Outcome,SeqLength,NodesExpanded,SequencesTested,RivalComparisons,PrunedBranches,TimeMs,UIO_Sequence\n";
 
     // Global memory pool
+    // NOTE: The pool is reserved to POOL_SIZE upfront and the memory-limit guard
+    // prevents exceeding this capacity. This guarantees no reallocation occurs
+    // during the BFS loop, which is important because we copy rival lists from
+    // pool nodes before pushing new children.
     std::vector<Node> sharedPool;
     sharedPool.reserve(POOL_SIZE);
     std::queue<int> sharedQueue;
@@ -254,13 +327,8 @@ int main() {
 
             int in_idx = local_input_map[in_sym];
 
-            int out_val;
-            if (isdigit(out_sym[0]) || (out_sym.size() > 1 && out_sym[0] == '-')) {
-                out_val = std::stoi(out_sym);
-            }
-            else {
-                out_val = (int)out_sym[0];
-            }
+            // Safe output mapping — uses index-based map to avoid collisions
+            int out_val = fsm.mapOutput(out_sym);
 
             fsm.addTransition(src - 1, next - 1, in_idx, out_val);
         }

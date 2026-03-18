@@ -1,5 +1,11 @@
 import random
 
+# Fixed seed for reproducibility — ensures the same benchmark FSMs are generated
+# every time, which is important for repeatable experiments in the dissertation.
+# Change the seed to generate a different (but still reproducible) set of FSMs.
+SEED = 42
+random.seed(SEED)
+
 INPUTS = ['a', 'b', 'c', 'd', 'e', 'f']
 NUM_INPUTS = 6
 NUM_OUTPUTS = 6
