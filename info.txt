@@ -12,42 +12,25 @@ Measure-Command { .\SuccessorTree.exe }
 
 Original FSM dataset: ===============
 
-String Brute Force = 53.2682079
-Vector Brute Force = 83.6420825
-Successor Tree V1 = 7.2112065
-Successor Tree V2 = 4.5918508
+Brute Force (old) = 8.2289703
+Successor Tree (old) = 4.5918508
+
+Brute Force (new) = 9.0642772
+Successor Tree (new) = 5.3181027
 ====================================
 
-Easy FSM dataset: ==================
+Low Diversity FSM dataset: =========
 
-String = 0.0078932
-Vector = 0.0082556
-ST = 0.0065967
-
-
-====================================
-
-Hard FSM dataset: ==================
-
-String = 2.5674896
-Vector = 223.1853481
-ST = 0.893284
+BF = 120.7917813
+ST = 12.9912656
 
 
 ====================================
 
-No UIO Convergent FSMs: ============
+Convergent FSM dataset: ============
 
-String = 1.0693836
-Vector = 305.4590517
-ST = 0.0077845
-====================================
-
-Infinite UIO Mimic FSMs: ===========
-
-String = 1.0609449
-Vector = 304.7921142
-ST = 0.393826
+BF = 174.3708071
+ST = 0.0336597
 
 ====================================
 
