@@ -277,14 +277,26 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
 
 // --- MAIN ---
 
-int main() {
+int main(int argc, char* argv[]) {
     std::ios_base::sync_with_stdio(false);
     std::cin.tie(nullptr);
 
-    std::ifstream infile("benchmark_files/fsms.txt");
-    std::ofstream outfile("results/bruteforce_analytics.csv");
+    // Default paths (original behaviour if no arguments given)
+    std::string inputPath  = "benchmark_files/fsms.txt";
+    std::string outputPath = "results/bruteforce_analytics.csv";
 
-    if (!infile.is_open()) return 1;
+    // Optional: pass custom input/output paths via command line
+    // Usage: ./bruteForce [input_file] [output_csv]
+    if (argc >= 2) inputPath  = argv[1];
+    if (argc >= 3) outputPath = argv[2];
+
+    std::ifstream infile(inputPath);
+    std::ofstream outfile(outputPath);
+
+    if (!infile.is_open()) {
+        std::cerr << "Error opening input file: " << inputPath << "\n";
+        return 1;
+    }
 
     // CSV Header — aligned with successor tree columns for direct comparison
     outfile << "FSM_ID,State,Outcome,SeqLength,NodesExpanded,SequencesTested,RivalComparisons,PrunedBranches,TimeMs,UIO_Sequence\n";

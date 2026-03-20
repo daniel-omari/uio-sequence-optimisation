@@ -284,15 +284,24 @@ void solveUIO(const FSM& fsm, int startTarget, std::vector<Node>& nodePool, std:
 
 // --- MAIN ---
 
-int main() {
+int main(int argc, char* argv[]) {
     std::ios_base::sync_with_stdio(false);
     std::cin.tie(nullptr);
 
-    std::ifstream infile("benchmark_files/fsms.txt");
-    std::ofstream outfile("results/successorTree_analytics.csv"); // CSV file used for easier logging into excel
+    // Default paths (original behaviour if no arguments given)
+    std::string inputPath  = "benchmark_files/fsms.txt";
+    std::string outputPath = "results/successorTree_analytics.csv";
+
+    // Optional: pass custom input/output paths via command line
+    // Usage: ./successorTree [input_file] [output_csv]
+    if (argc >= 2) inputPath  = argv[1];
+    if (argc >= 3) outputPath = argv[2];
+
+    std::ifstream infile(inputPath);
+    std::ofstream outfile(outputPath);
 
     if (!infile.is_open()) {
-        std::cerr << "Error opening input file.\n";
+        std::cerr << "Error opening input file: " << inputPath << "\n";
         return 1;
     }
 
