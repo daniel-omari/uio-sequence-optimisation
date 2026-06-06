@@ -74,9 +74,9 @@ public:
 
 // One BFS node, only stores parent index + last input so no need to copy whole sequences
 struct Node {
-    int parentIdx;
-    int inputChar;
-    int depth;
+    int parentIdx = -1;
+    int inputChar = -1;
+    int depth = 0;
 };
 
 // --- HELPERS ---

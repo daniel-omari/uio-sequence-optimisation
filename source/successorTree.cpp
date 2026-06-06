@@ -66,10 +66,10 @@ public:
 
 // Successor tree node
 struct Node {
-    int parentIdx;
-    int inputChar;
-    int currTarget;
-    int depth;
+    int parentIdx = -1;
+    int inputChar = -1;
+    int currTarget = -1;
+    int depth = 0;
     std::vector<int> currentRivals;
 };
 

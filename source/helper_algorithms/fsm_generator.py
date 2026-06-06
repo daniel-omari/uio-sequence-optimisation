@@ -6,6 +6,7 @@ Both are seeded for reproducibility.
 """
 
 import random
+import os
 
 # Fixed seed so re-runs produce identical FSMs
 SEED = 42
@@ -13,6 +14,10 @@ SEED = 42
 # Full input alphabet used by the random dataset
 INPUTS = ['a', 'b', 'c', 'd', 'e', 'f']
 NUM_INPUTS = 6
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+os.makedirs(DATA_DIR, exist_ok=True)
 
 
 def write_fsm(file, fsm_id, transitions, num_states, num_outputs,
@@ -142,7 +147,7 @@ if __name__ == "__main__":
     print(f"Low-Diversity: sizes {LD_SIZES[0]}-{LD_SIZES[-1]} (step 5), "
           f"{len(LD_SIZES)} groups x {LD_PER_SIZE} = {len(LD_SIZES)*LD_PER_SIZE} FSMs")
     generate_low_diversity(
-        "../../data/low_diversity_fsms.txt",
+        os.path.join(DATA_DIR, "low_diversity_fsms.txt"),
         LD_SIZES, LD_PER_SIZE, num_outputs=2
     )
 
@@ -150,7 +155,7 @@ if __name__ == "__main__":
     print(f"Convergent: sizes {CONV_SIZES[0]}-{CONV_SIZES[-1]} (step 2), "
           f"{len(CONV_SIZES)} groups x {CONV_PER_SIZE} = {len(CONV_SIZES)*CONV_PER_SIZE} FSMs")
     generate_convergent(
-        "../../data/convergent_fsms.txt",
+        os.path.join(DATA_DIR, "convergent_fsms.txt"),
         CONV_SIZES, CONV_PER_SIZE, num_inputs=3, num_outputs=4
     )
 

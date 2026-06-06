@@ -2,11 +2,24 @@
 
 Source code and benchmark data accompanying the Lancaster University year 3 dissertation project on computing Unique Input/Output (UIO) sequences for deterministic finite state machines. Two algorithms are implemented and compared: a Brute-Force breadth-first search (`bruteForce.cpp`) and a Successor Tree search with incremental rival tracking and convergence pruning (`successorTree.cpp`).
 
+## Key results
+
+On the convergent (worst-case) dataset, the successor tree achieved roughly a
+6,000x wall-clock speedup over brute force (around 81,000x mean per-state), and
+solved 752 cases that exhausted brute force's memory pool entirely, finishing
+each in a single search node. On the low-diversity dataset it performed about
+94% fewer rival comparisons. Brute force grows combinatorially with sequence
+length; the successor tree grows polynomially on random machines and stays
+near-constant on convergent ones.
+
 ## Contents
 
 ```
 .
 ├── README.md
+├── Project Proposal.pdf            initial project proposal
+├── UIO Generation for FSMs Project Report.pdf   full dissertation report
+├── FSM Comparison Datasheet.xlsx   aggregated results and charts
 ├── source/
 │   ├── bruteForce.cpp             brute-force BFS
 │   ├── successorTree.cpp          successor tree search
@@ -134,3 +147,7 @@ Both values were chosen to keep runs tractable on commodity hardware while still
 - Exact timings vary between machines and runs. The relative trends reported in the dissertation (Brute-Force grows combinatorially, Successor Tree grows polynomially on the random set and stays near-constant on the convergent set) are stable across reasonable hardware.
 - The FSM generator is fully deterministic for a given seed. Re-running `fsm_generator.py` always produces the same datasets.
 - The C++ code is single-threaded and has no dependence on wall-clock time, OS scheduling, or RNG, so the per-run CSVs are bitwise identical across machines.
+
+## License
+
+Released under the MIT License. See `LICENSE`.
