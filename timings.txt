@@ -1,0 +1,85 @@
+High-Diversity (Brute Force):
+
+Days              : 0
+Hours             : 0
+Minutes           : 0
+Seconds           : 8
+Milliseconds      : 590
+Ticks             : 85908739
+TotalDays         : 9.94314108796296E-05
+TotalHours        : 0.00238635386111111
+TotalMinutes      : 0.143181231666667
+TotalSeconds      : 8.5908739
+TotalMilliseconds : 8590.8739
+
+High-Diversity (Successor Tree):
+
+Days              : 0
+Hours             : 0
+Minutes           : 0
+Seconds           : 5
+Milliseconds      : 235
+Ticks             : 52351978
+TotalDays         : 6.05925671296296E-05
+TotalHours        : 0.00145422161111111
+TotalMinutes      : 0.0872532966666667
+TotalSeconds      : 5.2351978
+TotalMilliseconds : 5235.1978"
+
+
+Low-Diversity (Brute Force):
+
+Days              : 0
+Hours             : 0
+Minutes           : 1
+Seconds           : 59
+Milliseconds      : 311
+Ticks             : 1193114452
+TotalDays         : 0.00138091950462963
+TotalHours        : 0.0331420681111111
+TotalMinutes      : 1.98852408666667
+TotalSeconds      : 119.3114452
+TotalMilliseconds : 119311.4452
+
+Low-Diversity (Successor Tree):
+
+Days              : 0
+Hours             : 0
+Minutes           : 0
+Seconds           : 13
+Milliseconds      : 454
+Ticks             : 134549523
+TotalDays         : 0.000155728614583333
+TotalHours        : 0.00373748675
+TotalMinutes      : 0.224249205
+TotalSeconds      : 13.4549523
+TotalMilliseconds : 13454.9523"
+
+
+Convergent (Brute Force):
+
+Days              : 0
+Hours             : 0
+Minutes           : 2
+Seconds           : 54
+Milliseconds      : 799
+Ticks             : 1747994606
+TotalDays         : 0.00202314190509259
+TotalHours        : 0.0485554057222222
+TotalMinutes      : 2.91332434333333
+TotalSeconds      : 174.7994606
+TotalMilliseconds : 174799.4606
+
+Convergent (Successor Tree):
+
+Days              : 0
+Hours             : 0
+Minutes           : 0
+Seconds           : 0
+Milliseconds      : 29
+Ticks             : 293244
+TotalDays         : 3.39402777777778E-07
+TotalHours        : 8.14566666666667E-06
+TotalMinutes      : 0.00048874
+TotalSeconds      : 0.0293244
+TotalMilliseconds : 29.3244"
