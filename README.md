@@ -1,16 +1,28 @@
 # UIO Sequences for Finite State Machines
 
+[![CI](https://github.com/daniel-omari/uio-sequence-optimisation/actions/workflows/ci.yml/badge.svg)](https://github.com/daniel-omari/uio-sequence-optimisation/actions/workflows/ci.yml)
+
 Source code and benchmark data accompanying the Lancaster University year 3 dissertation project on computing Unique Input/Output (UIO) sequences for deterministic finite state machines. Two algorithms are implemented and compared: a Brute-Force breadth-first search (`bruteForce.cpp`) and a Successor Tree search with incremental rival tracking and convergence pruning (`successorTree.cpp`).
+
+A UIO sequence is an input sequence whose outputs only one state of the machine can produce. Testers use them to check which state a system is in when they can't look inside it.
 
 ## Key results
 
-On the convergent (worst-case) dataset, the successor tree achieved roughly a
-6,000x wall-clock speedup over brute force (around 81,000x mean per-state), and
-solved 752 cases that exhausted brute force's memory pool entirely, finishing
-each in a single search node. On the low-diversity dataset it performed about
-94% fewer rival comparisons. Brute force grows combinatorially with sequence
-length; the successor tree grows polynomially on random machines and stays
-near-constant on convergent ones.
+Both algorithms searched for the shortest UIO of every state, up to 10 inputs long:
+
+| Dataset | Searches | Brute force | Successor tree | Speedup | Fewer rival comparisons |
+|---|---|---|---|---|---|
+| High diversity (6 outputs) | 1,228,500 | 8.59 s | 5.24 s | 1.6x | 20.2% |
+| Low diversity (2 outputs) | 204,750 | 119.31 s | 13.45 s | 8.9x | 94.2% |
+| Convergent (worst case) | 11,900 | 174.80 s | 0.029 s | about 6,000x | 99.998% |
+
+- **Up to 6,000x faster.** On the convergent dataset the mean speedup per state was around
+  81,000x. Brute force has to try every sequence, and the successor tree can tell after the
+  first input that none of them will work.
+- **It settles cases brute force can't.** In the low-diversity dataset, brute force ran out
+  of its 500,000-node memory pool on 752 states. The successor tree proved that no UIO
+  exists for any of them, each in a single search node.
+- **Same answers.** Wherever brute force finished, both algorithms found the same UIOs.
 
 ## Contents
 
@@ -30,8 +42,10 @@ near-constant on convergent ones.
 │   ├── high_diversity_fsms.txt    supervisor's dataset, 6 outputs, sizes 10..200 (step 5)
 │   ├── low_diversity_fsms.txt     2 outputs, sizes 10..200 (step 5)
 │   └── convergent_fsms.txt        equivalent-pair FSMs, sizes 4..30 (step 2)
-└── results/                       per-run CSVs are written here
-    └── csv_files/                 aggregated summaries go here
+├── results/                       per-run CSVs are written here
+│   └── csv_files/                 aggregated summaries go here
+├── tests/                         checks on the solvers, generator and published results
+└── timings.txt                    wall-clock time of each of the six benchmark runs
 ```
 
 All file paths used in the code are relative to the project root, so every command below is meant to be run from this directory.
@@ -65,7 +79,7 @@ cd ../..
 `fsm_generator.py` uses two deterministic seeds:
 
 - **SEED = 42** for `low_diversity_fsms.txt` (1,950 FSMs, 50 per size, 2 outputs).
-- **SEED + 1 = 43** for `convergent_fsms.txt` (700 FSMs, 50 per size, 3 inputs, 4 outputs, 50% equivalent pairs).
+- **SEED + 1 = 43** for `convergent_fsms.txt` (700 FSMs, 50 per size, 3 inputs, 4 outputs). Every state has a partner that behaves identically, so no state has a UIO..
 
 Running the script on any platform with Python 3 will produce byte-identical files to the ones shipped in `data/`.
 
@@ -133,6 +147,17 @@ results/csv_files/
 
 Each summary row is keyed by (`FSM_Size_States`, `Sequence_Length`) and reports mean nodes, sequences, rival comparisons, pruned branches, and wall-clock time for both algorithms, along with the BF/ST efficiency ratios.
 
+The ratios compare rows with the same sequence length. Where the two algorithms stop at different depths, as on the convergent dataset, each gets its own row and the ratio is 0. Use the per-run CSVs to compare those.
+
+## Tests
+
+```
+pip install pytest
+python -m pytest
+```
+
+The tests build both solvers and rerun part of each dataset. Every column except the timings has to match the published CSVs, and every sequence found is checked by a separate UIO checker written in Python. They also compare both solvers with an exhaustive search on small random machines, and check that the generator still produces the shipped datasets byte for byte.
+
 ## Parameters
 
 Two tunable constants live at the top of both C++ files:
@@ -140,13 +165,13 @@ Two tunable constants live at the top of both C++ files:
 - `MAX_DEPTH` (default 10): maximum input-sequence length the search will consider before giving up.
 - `POOL_SIZE` (default 500,000): upper bound on the BFS node pool; when reached, the search exits with an outcome of `MemLimit`.
 
-Both values were chosen to keep runs tractable on commodity hardware while still producing enough `NotFound` cases on the convergent dataset to exercise worst-case search behaviour. Changing either constant requires rebuilding.
+Both values were chosen to keep runs tractable on commodity hardware while still pushing brute force to its limits. Changing either constant requires rebuilding.
 
 ## Notes on reproducibility
 
 - Exact timings vary between machines and runs. The relative trends reported in the dissertation (Brute-Force grows combinatorially, Successor Tree grows polynomially on the random set and stays near-constant on the convergent set) are stable across reasonable hardware.
 - The FSM generator is fully deterministic for a given seed. Re-running `fsm_generator.py` always produces the same datasets.
-- The C++ code is single-threaded and has no dependence on wall-clock time, OS scheduling, or RNG, so the per-run CSVs are bitwise identical across machines.
+- The C++ code is single-threaded and has no dependence on wall-clock time, OS scheduling, or RNG, so the per-run CSVs are identical across machines in every column except `TimeMs`.
 
 ## License
 

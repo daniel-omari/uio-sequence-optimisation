@@ -1,12 +1,12 @@
 """
 FSM benchmark generator.
 Dataset 1 (low-diversity): only 2 outputs, forces longer UIOs.
-Dataset 2 (convergent): half the states are paired into equivalence classes with no UIO.
+Dataset 2 (convergent): every state has an equivalent partner, so none of them has a UIO.
 Both are seeded for reproducibility.
 """
 
-import random
 import os
+import random
 
 # Fixed seed so re-runs produce identical FSMs
 SEED = 42
@@ -17,7 +17,6 @@ NUM_INPUTS = 6
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-os.makedirs(DATA_DIR, exist_ok=True)
 
 
 def write_fsm(file, fsm_id, transitions, num_states, num_outputs,
@@ -51,7 +50,7 @@ def generate_low_diversity(filename, sizes, fsms_per_size, num_outputs=2):
     rng = random.Random(SEED)
     fsm_id = 0
 
-    with open(filename, "w") as f:
+    with open(filename, "w", newline="\n") as f:  # same bytes on every platform
         for num_states in sizes:
             for _ in range(fsms_per_size):
 
@@ -75,7 +74,7 @@ def generate_low_diversity(filename, sizes, fsms_per_size, num_outputs=2):
 def generate_convergent(filename, sizes, fsms_per_size, num_inputs=3, num_outputs=4):
     """
     FSMs with guaranteed equivalent state pairs (states 2k and 2k+1 share a class).
-    Half the states have no UIO, which stresses ST's convergence pruning vs BF's blind search.
+    So no state has a UIO, which stresses ST's convergence pruning vs BF's blind search.
     Limited to 3 inputs to keep BF tractable at MAX_DEPTH=10.
     """
 
@@ -84,7 +83,7 @@ def generate_convergent(filename, sizes, fsms_per_size, num_inputs=3, num_output
     fsm_id = 0
     input_symbols = INPUTS[:num_inputs]
 
-    with open(filename, "w") as f:
+    with open(filename, "w", newline="\n") as f:  # same bytes on every platform
         for num_states in sizes:
             for _ in range(fsms_per_size):
 
@@ -127,12 +126,13 @@ def generate_convergent(filename, sizes, fsms_per_size, num_inputs=3, num_output
 
     total = len(sizes) * fsms_per_size
     print(f"  {filename}: {total} FSMs, sizes {sizes[0]}-{sizes[-1]}, "
-          f"{num_inputs} inputs, {num_outputs} outputs, 50% equivalent pairs")
+          f"{num_inputs} inputs, {num_outputs} outputs, every state in an equivalent pair")
 
 
 # MAIN
 
-if __name__ == "__main__":
+def main():
+    os.makedirs(DATA_DIR, exist_ok=True)
 
     # Same size range as the high_diversity set for direct comparison
     LD_SIZES = list(range(10, 201, 5))
@@ -161,4 +161,8 @@ if __name__ == "__main__":
 
     print("\nDone! Generated datasets:")
     print("  - low_diversity_fsms.txt  (6 inputs, 2 outputs)")
-    print("  - convergent_fsms.txt     (3 inputs, 4 outputs, 50% equivalent pairs)")
+    print("  - convergent_fsms.txt     (3 inputs, 4 outputs, every state in an equivalent pair)")
+
+
+if __name__ == "__main__":
+    main()
