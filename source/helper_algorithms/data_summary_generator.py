@@ -58,8 +58,7 @@ def get_tokens(filename):
     """Yield tokens one at a time from a whitespace-separated file."""
     with open(filename, 'r') as f:
         for line in f:
-            for token in line.split():
-                yield token
+            yield from line.split()
 
 
 def get_ordered_fsm_sizes(filename):
@@ -270,7 +269,7 @@ def main():
 
         ordered_sizes = get_ordered_fsm_sizes(ds["benchmark"])
         if not ordered_sizes:
-            print(f"No FSMs found in benchmark file. Skipping.")
+            print("No FSMs found in benchmark file. Skipping.")
             continue
 
         st_data = parse_csv_sequential(ds["st_csv"], ordered_sizes)

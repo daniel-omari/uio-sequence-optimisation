@@ -22,3 +22,9 @@ Test/
 research_papers/
 full_examples/
 BruteForce.obj
+/bruteForce
+/successorTree
+*.exe
+__pycache__/
+.pytest_cache/
+.ruff_cache/
